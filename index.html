@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Routereel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl.js"></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <header class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><path d="M5 25c4-9 9-3 13-11s7-8 9-8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="1 4.2"/><circle cx="5" cy="25" r="3.2" fill="currentColor"/><circle cx="27" cy="6" r="3.2" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>
+      </div>
+      <div>
+        <h1>Routereel</h1>
+        <p>Type your trip. Get the travel video.</p>
+      </div>
+    </header>
+
+    <section class="block" aria-labelledby="tripHead">
+      <div class="block-head">
+        <h2 id="tripHead">Trip</h2>
+        <span class="routing" id="routing" hidden>Routing roads…</span>
+      </div>
+      <label class="field">
+        <span>Title on video</span>
+        <input id="tripTitle" type="text" maxlength="60" placeholder="Summer 2026">
+      </label>
+
+      <ol class="stops" id="stops"></ol>
+
+      <div class="adder">
+        <div class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input id="addInput" type="text" autocomplete="off" placeholder="Add a destination…" role="combobox" aria-expanded="false" aria-controls="suggest">
+        </div>
+        <ul class="suggest" id="suggest" role="listbox" hidden></ul>
+      </div>
+      <div class="row-btns">
+        <button class="btn ghost" id="pasteBtn" type="button">Paste a list</button>
+        <button class="btn ghost" id="reverseBtn" type="button">Reverse</button>
+        <button class="btn ghost" id="clearBtn" type="button">Clear</button>
+      </div>
+      <div class="row-btns">
+        <button class="btn ghost small" id="saveTripBtn" type="button">Save trip file</button>
+        <label class="btn ghost small" for="openTripInput">Open trip file</label>
+        <input id="openTripInput" type="file" accept=".json,application/json" hidden>
+        <button class="btn ghost small" id="sampleBtn" type="button">Load example</button>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="lookHead">
+      <div class="block-head"><h2 id="lookHead">Look</h2></div>
+      <div class="field">
+        <span>Route colour</span>
+        <div class="swatches" id="swatches"></div>
+      </div>
+      <label class="field">
+        <span>Video length <output id="lengthOut">20 s</output></span>
+        <input id="length" type="range" min="10" max="120" step="5">
+      </label>
+      <div class="field">
+        <span>Distance in</span>
+        <div class="seg" id="unitsSeg">
+          <button type="button" data-v="km">Kilometres</button>
+          <button type="button" data-v="mi">Miles</button>
+        </div>
+      </div>
+      <div class="toggles">
+        <label class="tog"><input type="checkbox" id="showTitle"><span>Title</span></label>
+        <label class="tog"><input type="checkbox" id="showDistance"><span>Distance counter</span></label>
+        <label class="tog"><input type="checkbox" id="showFlags"><span>Country flags</span></label>
+        <label class="tog"><input type="checkbox" id="showLabels"><span>Place names</span></label>
+        <label class="tog"><input type="checkbox" id="showUpcoming"><span>Show route ahead</span></label>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="expHead">
+      <div class="block-head"><h2 id="expHead">Export</h2></div>
+      <div class="field">
+        <span>Resolution</span>
+        <div class="seg" id="resSeg">
+          <button type="button" data-v="720">720p</button>
+          <button type="button" data-v="1080">1080p</button>
+          <button type="button" data-v="1440">1440p</button>
+          <button type="button" data-v="2160">4K</button>
+        </div>
+      </div>
+      <div class="field">
+        <span>Frame rate</span>
+        <div class="seg" id="fpsSeg">
+          <button type="button" data-v="30">30 fps</button>
+          <button type="button" data-v="60">60 fps</button>
+        </div>
+      </div>
+      <button class="btn primary big" id="exportBtn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Render MP4
+      </button>
+      <p class="hint" id="exportHint">Rendered frame by frame in your browser. No watermark, no upload.</p>
+    </section>
+
+    <footer class="credits">
+      Map data © OpenStreetMap contributors · Imagery © Esri, Maxar · Tiles © CARTO · Elevation: Mapzen Terrain Tiles · Search: Photon · Roads: OSRM
+    </footer>
+  </aside>
+
+  <main class="studio">
+    <div class="toolbar">
+      <div class="seg compact" id="formatSeg" aria-label="Video shape">
+        <button type="button" data-v="16:9"><i class="shape s169"></i>16:9</button>
+        <button type="button" data-v="9:16"><i class="shape s916"></i>9:16</button>
+        <button type="button" data-v="1:1"><i class="shape s11"></i>1:1</button>
+      </div>
+      <div class="seg compact" id="styleSeg" aria-label="Map style">
+        <button type="button" data-v="satellite">Satellite</button>
+        <button type="button" data-v="night">Night</button>
+        <button type="button" data-v="atlas">Atlas</button>
+        <button type="button" data-v="topo">Topo</button>
+      </div>
+      <div class="toolbar-toggles">
+        <label class="chip"><input type="checkbox" id="terrain"><span>3D relief</span></label>
+        <label class="chip"><input type="checkbox" id="globe"><span>Globe</span></label>
+      </div>
+    </div>
+
+    <div class="viewport" id="viewport">
+      <div class="stage-fit" id="stageFit">
+        <div class="stage" id="stage">
+          <canvas id="bg"></canvas>
+          <div id="map"></div>
+          <canvas id="overlay"></canvas>
+          <div class="empty" id="empty" hidden>
+            <strong>Add at least two destinations</strong>
+            <span>Type a city in the list on the left, or paste a whole itinerary.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="transport">
+      <button class="play" id="playBtn" type="button" aria-label="Play">
+        <svg class="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>
+        <svg class="i-pause" viewBox="0 0 24 24"><rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor"/></svg>
+      </button>
+      <span class="time" id="timeNow">0:00.0</span>
+      <div class="scrub">
+        <div class="ticks" id="ticks"></div>
+        <input id="scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Timeline">
+      </div>
+      <span class="time dim" id="timeDur">0:00</span>
+      <div class="stats" id="stats"></div>
+    </div>
+  </main>
+</div>
+
+<dialog id="pasteDlg" class="dlg">
+  <form method="dialog" id="pasteForm">
+    <h3>Paste your itinerary</h3>
+    <p>One place per line. Add <code>by plane</code>, <code>by train</code>, <code>by car</code>, <code>by bus</code>, <code>by boat</code>, <code>by bike</code> or <code>on foot</code> to choose how you got there.</p>
+    <textarea id="pasteText" rows="9" spellcheck="false" placeholder="Lisbon&#10;Porto by train&#10;Santiago de Compostela by bus&#10;Bilbao by car&#10;London by plane"></textarea>
+    <label class="tog"><input type="checkbox" id="pasteReplace" checked><span>Replace the current list</span></label>
+    <p class="paste-status" id="pasteStatus" aria-live="polite"></p>
+    <div class="dlg-actions">
+      <button class="btn ghost" value="cancel" type="submit" formnovalidate>Cancel</button>
+      <button class="btn primary" id="pasteGo" type="button">Find places</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="exportDlg" class="dlg wide">
+  <div class="exp-body">
+    <h3 id="expTitle">Rendering your video</h3>
+    <div class="bar"><i id="expBar"></i></div>
+    <p class="exp-meta" id="expMeta">Preparing…</p>
+    <video id="expVideo" controls playsinline hidden></video>
+    <div class="dlg-actions">
+      <button class="btn ghost" id="expCancel" type="button">Cancel</button>
+      <a class="btn primary" id="expDownload" hidden>Download</a>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>
