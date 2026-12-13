@@ -371,10 +371,26 @@ function fitCamera(coords, padFrac, padObj) {
   return { center: [c.lng, c.lat], zoom: clamp(cam.zoom, 0.6, 11) };
 }
 
+// Overlay layout per format. 9:16 is for Reels/Shorts/TikTok: the platform's own UI covers the
+// top (header), the bottom (caption, username, audio) and a strip on the right (like, comment,
+// share), so text stays inside a safe area and the whole overlay is drawn a bit smaller.
+// Margins follow measured organic-Reels overlays (late 2026): ~13% top, ~17-22% bottom, ~8% left, ~11-12% right.
+// k = overlay scale; t/b/l/r = margins in overlay units (screen px / k).
+function uiFrame(W, H) {
+  if (H > W * 1.4) {
+    const k = 0.85;
+    return { k, W: W / k, H: H / k, t: (H * 0.13) / k, b: (H * 0.22) / k, l: (W * 0.07) / k, r: (W * 0.12) / k };
+  }
+  return { k: 1, W, H, t: 28, b: 28, l: 28, r: 28 };
+}
+let projScale = 1;
+
 // Screen area the route must stay inside, clear of the title, flags and distance card (CSS px)
 function safePadding() {
   const [w, h] = FORMATS[state.settings.format];
-  return { top: Math.round(h * 0.2) + 20, bottom: Math.round(h * 0.2) + 40, left: Math.round(w * 0.1), right: Math.round(w * 0.1) };
+  const f = uiFrame(w, h);
+  if (f.k === 1) return { top: Math.round(h * 0.2) + 20, bottom: Math.round(h * 0.2) + 40, left: Math.round(w * 0.1), right: Math.round(w * 0.1) };
+  return { top: Math.round((f.t + 70) * f.k), bottom: Math.round((f.b + 120) * f.k), left: Math.round(f.l * f.k + 10), right: Math.round(f.r * f.k + 10) };
 }
 const pitchFor = (z) => clamp(lerp(8, 42, (z - 3) / 5), 8, 42);
 
@@ -401,10 +417,13 @@ function buildTimeline() {
   });
   const all = legs.flatMap((l) => l.coords);
   const [fw, fh] = FORMATS[state.settings.format];
-  const box = summaryBox(fw, fh, legs, st);
+  const fr = uiFrame(fw, fh);
+  const box = summaryBox(fr, legs, st);
   const ov = fitCamera(all, 0, box.side
     ? { top: fh * 0.12, bottom: fh * 0.12, left: fw * 0.07, right: box.cw + 64 }
-    : { top: fh * 0.08, bottom: box.ch + 70, left: fw * 0.08, right: fw * 0.08 });
+    : fr.k === 1
+      ? { top: fh * 0.08, bottom: box.ch + 70, left: fw * 0.08, right: fw * 0.08 }
+      : { top: fr.t * fr.k + 10, bottom: (fr.H - box.y + 18) * fr.k, left: fr.l * fr.k, right: fr.r * fr.k });
   const move = add('outroMove', moveDur);
   add('outro', endDur);
 
@@ -515,7 +534,7 @@ function font(ctx, weight, size, family, spacing = 0) {
   ctx.font = `${weight} ${size}px ${family}`;
   ctx.letterSpacing = `${spacing}px`;
 }
-function proj(ll) { const p = map.project(ll); return [p.x, p.y]; }
+function proj(ll) { const p = map.project(ll); return [p.x / projScale, p.y / projScale]; }
 function frontSide(ll) {
   if (!state.settings.globe) return true;
   const c = map.getCenter();
@@ -553,10 +572,17 @@ function fitText(ctx, text, maxW, weight, size, family, spacing = 0, min = 12) {
   return s;
 }
 
-function drawOverlay(ctx, sc, W, H) {
+function drawOverlay(ctx, sc, screenW, screenH) {
+  const fr = uiFrame(screenW, screenH);
+  ctx.save();
+  ctx.scale(fr.k, fr.k);
+  projScale = fr.k;
+  try { drawOverlayInner(ctx, sc, fr); } finally { projScale = 1; ctx.restore(); }
+}
+function drawOverlayInner(ctx, sc, fr) {
   const S = state.settings, st = state.stops, A = S.accent;
+  const { W, H } = fr;
   ctx.textBaseline = 'alphabetic';
-  const pad = 28;
 
   // Stop markers and labels
   const placed = [];
@@ -618,15 +644,15 @@ function drawOverlay(ctx, sc, W, H) {
     const a = sc.card.a;
     const eyebrow = (j === 0 ? (isHome(0) ? 'Home' : 'Start') : isHome(j) ? 'Back home' : j === st.length - 1 ? 'Final stop' : `Stop ${j + 1} of ${st.length}`).toUpperCase();
     const sub = [s.country, eyebrow].filter(Boolean).join('  ·  ').toUpperCase();
-    const nameSize = fitText(ctx, s.name.toUpperCase(), Math.min(W - 120, 520), 800, 40, FONT_DISPLAY, 0.5, 20);
+    const nameSize = fitText(ctx, s.name.toUpperCase(), Math.min(W - fr.l - fr.r - 90, 520), 800, 40, FONT_DISPLAY, 0.5, 20);
     const nameW = ctx.measureText(s.name.toUpperCase()).width;
     font(ctx, 600, 10.5, FONT_MONO, 1.6);
     const subW = ctx.measureText(sub).width;
     const hasFlag = !!s.cc;
     const fw = 34, fh = 25.5;
     const cw = Math.max(nameW + (hasFlag ? fw + 14 : 0), subW) + 32, ch = nameSize + 44;
-    const cx = clamp(x - cw / 2, 12, W - cw - 12);
-    const cy = clamp(y - 30 - ch + (1 - a) * 12, 12, H - ch - 12);
+    const cx = clamp(x - cw / 2, fr.k === 1 ? 12 : fr.l, W - cw - (fr.k === 1 ? 12 : fr.r));
+    const cy = clamp(y - 30 - ch + (1 - a) * 12, fr.k === 1 ? 12 : fr.t, H - ch - (fr.k === 1 ? 12 : fr.b));
     ctx.save();
     ctx.globalAlpha = a;
     panel(ctx, cx, cy, cw, ch, 12, 0.84);
@@ -653,10 +679,10 @@ function drawOverlay(ctx, sc, W, H) {
     ctx.save();
     ctx.globalAlpha = hudA;
     const text = state.title.trim().toUpperCase();
-    const size = fitText(ctx, text, W * (W > H ? 0.5 : 0.52), 800, W > H ? 42 : 38, FONT_DISPLAY, 0.6, 18);
+    const size = fitText(ctx, text, W > H ? W * 0.5 : (W - fr.l - fr.r) * 0.6, 800, W > H ? 42 : 38, FONT_DISPLAY, 0.6, 18);
     ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 2;
     ctx.fillStyle = '#fff'; ctx.textAlign = 'left';
-    ctx.fillText(text, pad, pad + size * 0.8);
+    ctx.fillText(text, fr.l, fr.t + size * 0.8);
     ctx.restore();
   }
 
@@ -665,7 +691,7 @@ function drawOverlay(ctx, sc, W, H) {
     const got = TL.countries.filter((c) => c.t <= sc.t);
     if (got.length) {
       const fw = 40, fh = 30, gap = 8;
-      const perRow = Math.max(1, Math.floor((W * 0.42 + gap) / (fw + gap)));
+      const perRow = Math.max(1, Math.floor(((W > H ? W * 0.42 : (W - fr.l - fr.r) * 0.38) + gap) / (fw + gap)));
       ctx.save();
       ctx.globalAlpha = hudA;
       font(ctx, 700, 10.5, FONT_MONO, 1.8);
@@ -673,11 +699,11 @@ function drawOverlay(ctx, sc, W, H) {
       ctx.fillStyle = '#fff';
       ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 8;
       const label = `${got.length} ${got.length === 1 ? 'COUNTRY' : 'COUNTRIES'}`;
-      ctx.fillText(label, W - pad, pad + 9);
+      ctx.fillText(label, W - fr.r, fr.t + 9);
       ctx.restore();
       got.forEach((c, i) => {
         const row = Math.floor(i / perRow), col = i % perRow;
-        const x = W - pad - fw - col * (fw + gap), y = pad + 20 + row * (fh + gap);
+        const x = W - fr.r - fw - col * (fw + gap), y = fr.t + 20 + row * (fh + gap);
         const k = easeOutBack((sc.t - c.t) / 0.5);
         ctx.save();
         ctx.globalAlpha = hudA * clamp((sc.t - c.t) / 0.15, 0, 1);
@@ -701,13 +727,13 @@ function drawOverlay(ctx, sc, W, H) {
     font(ctx, 800, 22, FONT_DISPLAY, 1);
     const uw = ctx.measureText(unitLabel().toUpperCase()).width;
     font(ctx, 600, 13, FONT_BODY);
-    const maxRoute = W * 0.55;
+    const maxRoute = Math.min(W * 0.55, W - fr.l - fr.r - 36 - (mode ? 24 : 0));
     let rtext = route;
     while (ctx.measureText(rtext).width > maxRoute && rtext.length > 4) rtext = rtext.slice(0, -2);
     if (rtext !== route) rtext = rtext.trimEnd() + '…';
     const rw = ctx.measureText(rtext).width + (mode ? 24 : 0);
     const cw = Math.max(vw + uw + 8, rw, 150) + 36, ch = 104;
-    const x = pad, y = H - pad - ch;
+    const x = fr.l, y = H - fr.b - ch;
     ctx.save();
     ctx.globalAlpha = hudA;
     panel(ctx, x, y, cw, ch, 14, 0.8);
@@ -728,7 +754,7 @@ function drawOverlay(ctx, sc, W, H) {
     ctx.restore();
   }
 
-  if (sc.summary > 0) drawSummary(ctx, sc, W, H);
+  if (sc.summary > 0) drawSummary(ctx, sc, fr);
 
   // Credit line
   font(ctx, 500, 9, FONT_BODY);
@@ -785,9 +811,10 @@ function drawVehicle(ctx, sc) {
 }
 
 const SUM_FLAG = [44, 33, 8];
-function summaryBox(W, H, legList, stops) {
+function summaryBox(fr, legList, stops) {
+  const { W, H } = fr;
   const side = W / H > 1.3;
-  const cw = side ? Math.min(420, W * 0.44) : Math.min(W - 56, 560);
+  const cw = side ? Math.min(420, W * 0.44) : fr.k === 1 ? Math.min(W - 56, 560) : Math.min(W - fr.l - fr.r, 560);
   const countries = new Set(stops.map((s) => s.cc).filter(Boolean)).size;
   const modes = new Set(legList.map((l) => l.mode)).size;
   const [fw, , gap] = SUM_FLAG;
@@ -795,17 +822,20 @@ function summaryBox(W, H, legList, stops) {
   const perLine = cw > 480 ? 4 : 3;
   const flagRows = Math.ceil(countries / perRow), modeRows = Math.ceil(modes / perLine);
   const ch = 30 + 14 + 56 + 22 + 64 + 18 + modeRows * 26 + 14 + flagRows * (SUM_FLAG[1] + gap) + 18;
-  return { side, cw, ch, perRow, perLine, modeRows, x: side ? W - cw - 32 : (W - cw) / 2, y: side ? (H - ch) / 2 : H - ch - 36 };
+  const x = side ? W - cw - 32 : fr.k === 1 ? (W - cw) / 2 : fr.l + (W - fr.l - fr.r - cw) / 2;
+  const y = side ? (H - ch) / 2 : fr.k === 1 ? H - ch - 36 : H - fr.b - ch;
+  return { side, cw, ch, perRow, perLine, modeRows, x, y };
 }
 
-function drawSummary(ctx, sc, W, H) {
+function drawSummary(ctx, sc, fr) {
+  const { W, H } = fr;
   const a = sc.summary, st = state.stops, A = state.settings.accent;
   ctx.save();
   ctx.globalAlpha = a;
   ctx.fillStyle = 'rgba(4,8,18,0.28)';
   ctx.fillRect(0, 0, W, H);
 
-  const box = summaryBox(W, H, legs, st);
+  const box = summaryBox(fr, legs, st);
   const { cw, ch, perRow, perLine, modeRows } = box;
   const [flagW, flagH, gap] = SUM_FLAG;
   const modes = Object.entries(TL.modeKm).sort((p, q) => q[1] - p[1]);
